@@ -28,6 +28,14 @@ export const SOURCE_COLORS = [
   "bg-orange-600",
 ];
 
+const quiet = () => undefined;
+const silent = {
+  onDragStart: quiet,
+  onDragOver: quiet,
+  onDragEnd: quiet,
+  onDragCancel: quiet,
+};
+
 type CardProps = {
   page: PageRef;
   source: SourceDoc;
@@ -59,7 +67,7 @@ function PageCard(props: CardProps) {
   ];
 
   return (
-    <div className="relative" style={{ width, height }}>
+    <div role="presentation" className="relative" style={{ width, height }}>
       {marker && (
         <div
           aria-hidden
@@ -296,6 +304,19 @@ export function PageGrid({ colors, onPreview, onDropFiles }: Props) {
       onPreview(page.id);
     } else if ((e.key === "Delete" || e.key === "Backspace") && selected.size) {
       pendingFocus.current = true;
+    } else if (!selected.size && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // With nothing selected, these act on the focused page.
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        pendingFocus.current = true;
+        store.deleteSelected(page.id);
+      } else if (e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        store.rotateSelected(e.shiftKey ? -90 : 90, page.id);
+      }
+    } else if (!selected.size && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+      e.preventDefault();
+      store.duplicateSelected(page.id);
     }
   }
 
@@ -313,6 +334,8 @@ export function PageGrid({ colors, onPreview, onDropFiles }: Props) {
   return (
     <DndContext
       sensors={sensors}
+      // Edits are announced by the app; dnd-kit would read out internal ids.
+      accessibility={{ announcements: silent, screenReaderInstructions: { draggable: "" } }}
       onDragStart={({ active: item, activatorEvent }) => {
         const id = String(item.id);
         const start =
@@ -373,6 +396,7 @@ export function PageGrid({ colors, onPreview, onDropFiles }: Props) {
                 return (
                   <div
                     key={page.id}
+                    role="presentation"
                     className="absolute top-0 left-0"
                     style={{ transform: `translate(${col * (cardW + GAP)}px, ${row.start}px)` }}
                   >

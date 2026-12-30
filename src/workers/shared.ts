@@ -3,6 +3,13 @@ import type { EngineErrorCode } from "../engines/types.ts";
 
 export type WorkerResult<T> = { ok: true; value: T } | { ok: false; code: EngineErrorCode };
 
+export function isOutOfMemory(error: unknown) {
+  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
+  return /out of memory|MemoryError|bad_alloc|Cannot enlarge memory|could not allocate memory|Array buffer allocation|Invalid (typed )?array length|\bOOM\b/i.test(
+    text,
+  );
+}
+
 export async function attempt<E, T>(
   load: () => Promise<E>,
   fallback: EngineErrorCode,
@@ -11,17 +18,13 @@ export async function attempt<E, T>(
   let engine: E;
   try {
     engine = await load();
-  } catch {
-    return { ok: false, code: "load" };
+  } catch (error) {
+    return { ok: false, code: isOutOfMemory(error) ? "memory" : "load" };
   }
   try {
     return { ok: true, value: await run(engine) };
   } catch (error) {
-    const text = error instanceof Error ? `${error.name} ${error.message}` : "";
-    const memory = /out of memory|bad_alloc|Cannot enlarge memory|Array buffer allocation/i.test(
-      text,
-    );
-    return { ok: false, code: memory ? "memory" : fallback };
+    return { ok: false, code: isOutOfMemory(error) ? "memory" : fallback };
   }
 }
 

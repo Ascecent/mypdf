@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { exportPdf, type ExportProgress } from "./exportPipeline.ts";
+import { exportLosses, exportPdf, exportWord, type ExportProgress } from "./exportPipeline.ts";
 import type { PdfCompressionEngine, PdfCoreEngine } from "./types.ts";
 
 const assembled = new Uint8Array(100);
 const core: PdfCoreEngine = {
   inspect: async () => ({ status: "ok", pageCount: 0 }),
+  features: vi.fn(),
   unlock: vi.fn(),
   assemble: async () => assembled,
 };
@@ -73,5 +74,60 @@ describe("exportPdf", () => {
         onProgress() {},
       }),
     ).rejects.toThrow("cancelled");
+  });
+});
+
+describe("exportWord", () => {
+  it("converts the assembled pages and reports each step", async () => {
+    const steps: ExportProgress[] = [];
+    const docx = new Uint8Array(200);
+    const convert = vi.fn(async (_bytes, options) => {
+      options?.onProgress?.({ stage: "download", fraction: 0.5 });
+      options?.onProgress?.({ stage: "work", fraction: 1 });
+      return docx;
+    });
+    const result = await exportWord({ core, word: { convert } }, {}, [], {
+      onProgress: (p) => steps.push(p),
+    });
+    expect(convert.mock.calls[0][0]).toBe(assembled);
+    expect(result.bytes).toBe(docx);
+    expect(steps).toEqual([
+      { step: "assemble" },
+      { step: "convert" },
+      { step: "download", fraction: 0.5 },
+      { step: "convert", fraction: 1 },
+    ]);
+  });
+
+  it("stops when cancelled", async () => {
+    const controller = new AbortController();
+    const convert = async () => {
+      controller.abort();
+      return new Uint8Array(1);
+    };
+    await expect(
+      exportWord({ core, word: { convert } }, {}, [], {
+        signal: controller.signal,
+        onProgress() {},
+      }),
+    ).rejects.toThrow("cancelled");
+  });
+});
+
+describe("exportLosses", () => {
+  const plain = { bookmarks: false, attachments: false, forms: false };
+  const rich = { bookmarks: true, attachments: true, forms: true };
+
+  it("reports nothing for ordinary files or a single uncompressed file", () => {
+    expect(exportLosses([plain, plain], "strong")).toEqual([]);
+    expect(exportLosses([rich], "none")).toEqual([]);
+    expect(exportLosses([rich], "lossless")).toEqual([]);
+  });
+
+  it("reports what merging and compression drop", () => {
+    expect(exportLosses([plain, rich], "none")).toEqual([
+      "Bookmarks and attached files won't be kept when files are combined.",
+    ]);
+    expect(exportLosses([rich], "balanced")[0]).toMatch(/Form fields/);
   });
 });

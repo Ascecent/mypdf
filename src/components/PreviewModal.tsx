@@ -39,7 +39,7 @@ export function PreviewModal({ id, onClose }: { id: string; onClose: () => void 
         }}
       >
         <div className="flex w-full max-w-3xl min-w-0 items-center gap-3 rounded-lg bg-white py-1.5 pr-1.5 pl-4 text-sm">
-          <span className="w-0 flex-1 truncate">
+          <span aria-live="polite" className="w-0 flex-1 truncate">
             <strong>
               {index + 1} / {pages.length}
             </strong>
@@ -62,13 +62,15 @@ export function PreviewModal({ id, onClose }: { id: string; onClose: () => void 
           >
             <ChevronLeft />
           </button>
-          <PageCanvas
-            key={page.id}
-            source={source}
-            page={page}
-            width={Math.max(200, view.w - (narrow ? 32 : 160))}
-            height={Math.max(200, view.h - (narrow ? 170 : 110))}
-          />
+          <div role="img" aria-label={`Preview of page ${index + 1}`}>
+            <PageCanvas
+              key={page.id}
+              source={source}
+              page={page}
+              width={Math.max(200, view.w - (narrow ? 32 : 160))}
+              height={Math.max(200, view.h - (narrow ? 170 : 110))}
+            />
+          </div>
           <button
             type="button"
             className={`${nav} ${narrow ? "order-3" : ""}`}

@@ -1,17 +1,27 @@
-import { CheckCircle2, Download, X } from "lucide-react";
+import { CheckCircle2, Download, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { exportPdf, type ExportProgress, type ExportResult } from "../engines/exportPipeline.ts";
+import {
+  exportLosses,
+  exportPdf,
+  exportWord,
+  type ExportProgress,
+  type ExportResult,
+} from "../engines/exportPipeline.ts";
 import { pdfCompressionEngine } from "../engines/pdfCompressionEngine.ts";
 import { pdfCoreEngine } from "../engines/pdfCoreEngine.ts";
-import type { CompressionLevel } from "../engines/types.ts";
+import { pdfToWordEngine } from "../engines/pdfToWordEngine.ts";
+import type { CompressionLevel, PdfFeatures } from "../engines/types.ts";
 import { useWorkspace } from "../store/workspaceStore.ts";
-import { errorMessage, formatSize, plural } from "../utils/format.ts";
+import { errorMessage, formatSize, isLargeJob, plural } from "../utils/format.ts";
 import { Modal } from "./Modal.tsx";
 
-function download(bytes: Uint8Array, name: string) {
-  const url = URL.createObjectURL(
-    new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }),
-  );
+const MIME = {
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+
+function download(bytes: Uint8Array, name: string, type: string) {
+  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
@@ -31,6 +41,13 @@ const STEPS: Record<ExportProgress["step"], string> = {
   assemble: "Preparing your PDF…",
   download: "Getting the compressor ready (first use only)…",
   compress: "Compressing your PDF…",
+  convert: "Converting to Word…",
+};
+
+const WORD_STEPS: Record<ExportProgress["step"], string> = {
+  ...STEPS,
+  assemble: "Preparing your pages…",
+  download: "Getting the converter ready (first use only)…",
 };
 
 type ChoiceProps = {
@@ -67,41 +84,78 @@ function Choice({ name, label, hint, checked, disabled, onChange }: ChoiceProps)
 
 export function ExportDialog({ onClose }: { onClose: () => void }) {
   const { pages, sources, selected, markExported } = useWorkspace.getState();
-  const [name, setName] = useState(() => sources[pages[0].sourceId].name.replace(/\.pdf$/i, ""));
+  const [name, setName] = useState(() =>
+    sources[pages[0].sourceId].name.replace(/\.(pdf|docx?)$/i, ""),
+  );
+  const [format, setFormat] = useState<"pdf" | "docx">("pdf");
   const [onlySelected, setOnlySelected] = useState(false);
   const [level, setLevel] = useState<CompressionLevel | "none">("none");
   const [progress, setProgress] = useState<ExportProgress | null>(null);
   const [error, setError] = useState("");
   const [result, setResult] = useState<ExportResult | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [found, setFound] = useState<Record<string, PdfFeatures>>({});
   const controller = useRef<AbortController | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const view = result ? "result" : progress ? "progress" : confirming ? "confirm" : "form";
+
+  // Each view replaces the focused control, so move focus into the new one.
+  const shown = useRef(view);
+  useEffect(() => {
+    if (shown.current === view) return;
+    shown.current = view;
+    body.current?.querySelector<HTMLElement>("[data-focus]")?.focus();
+  }, [view]);
+
+  useEffect(() => {
+    let active = true;
+    for (const id of new Set(pages.map((p) => p.sourceId))) {
+      pdfCoreEngine.features(sources[id].bytes).then(
+        (features) => active && setFound((all) => ({ ...all, [id]: features })),
+        () => {}, // The notice is advisory; exporting reports real problems.
+      );
+    }
+    return () => {
+      active = false;
+    };
+  }, [pages, sources]);
 
   useEffect(() => () => controller.current?.abort(), []);
 
   const chosen = onlySelected ? pages.filter((p) => selected.has(p.id)) : pages;
-  const sourceSize = [...new Set(chosen.map((p) => p.sourceId))].reduce(
-    (sum, id) => sum + sources[id].bytes.length,
-    0,
-  );
+  const word = format === "docx";
+  const usedIds = [...new Set(chosen.map((p) => p.sourceId))];
+  const losses = word
+    ? []
+    : exportLosses(
+        usedIds.map((id) => found[id] ?? { bookmarks: false, attachments: false, forms: false }),
+        level,
+      );
+  const sourceSize = usedIds.reduce((sum, id) => sum + sources[id].bytes.length, 0);
   const fileName = `${
     name
       .trim()
-      .replace(/\.pdf$/i, "")
+      .replace(/\.(pdf|docx)$/i, "")
       .replace(/[\\/:*?"<>|]/g, "_") || "document"
-  }.pdf`;
+  }.${format}`;
 
   async function run() {
     const current = new AbortController();
     controller.current = current;
+    setConfirming(false);
     setError("");
     try {
-      const output = await exportPdf(
-        { core: pdfCoreEngine, compression: pdfCompressionEngine },
-        sources,
-        chosen,
-        level,
-        { signal: current.signal, onProgress: setProgress },
-      );
-      download(output.bytes, fileName);
+      const options = { signal: current.signal, onProgress: setProgress };
+      const output = word
+        ? await exportWord({ core: pdfCoreEngine, word: pdfToWordEngine }, sources, chosen, options)
+        : await exportPdf(
+            { core: pdfCoreEngine, compression: pdfCompressionEngine },
+            sources,
+            chosen,
+            level,
+            options,
+          );
+      download(output.bytes, fileName, MIME[format]);
       markExported(pages);
       setResult(output);
     } catch (e) {
@@ -111,23 +165,26 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
-  const compressed = level !== "none";
+  const compressed = !word && level !== "none";
   const before = result && compressed ? result.assembledSize : sourceSize;
   const saved = result ? Math.round((1 - result.bytes.length / before) * 100) : 0;
   const percent =
     progress && "fraction" in progress && progress.fraction !== undefined
       ? Math.round(progress.fraction * 100)
       : undefined;
+  const stepLabel = progress ? (word ? WORD_STEPS : STEPS)[progress.step] : "";
 
   return (
     <Modal
-      label="Export PDF"
+      label="Export"
       onClose={onClose}
       className="max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-xl bg-white shadow-2xl"
     >
-      <div className="p-6">
+      <div ref={body} className="p-6">
         <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-xl font-semibold">{result ? "Your PDF is ready" : "Export PDF"}</h2>
+          <h2 className="text-xl font-semibold">
+            {!result ? "Export" : word ? "Your Word document is ready" : "Your PDF is ready"}
+          </h2>
           <button type="button" className="btn-tool -mr-2" aria-label="Close" onClick={onClose}>
             <X size={20} />
           </button>
@@ -136,7 +193,10 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         {result ? (
           <div className="space-y-5 text-center">
             <CheckCircle2 size={48} className="mx-auto text-emerald-600" />
-            <p className="font-medium break-all">{fileName}</p>
+            <p role="status" className="font-medium break-all">
+              <span className="sr-only">Download started: </span>
+              {fileName}
+            </p>
             <dl className="grid grid-cols-3 gap-2 rounded-lg bg-canvas p-3 text-sm">
               <div>
                 <dt className="text-muted">Pages</dt>
@@ -164,8 +224,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
             )}
             <button
               type="button"
+              data-focus
               className="btn-primary w-full py-3"
-              onClick={() => download(result.bytes, fileName)}
+              onClick={() => download(result.bytes, fileName, MIME[format])}
             >
               <Download size={18} /> Download again
             </button>
@@ -181,11 +242,11 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         ) : progress ? (
           <div className="space-y-4 py-6 text-center">
             <p role="status" className="font-medium">
-              {STEPS[progress.step]}
+              {stepLabel}
             </p>
             <div
               role="progressbar"
-              aria-label={STEPS[progress.step]}
+              aria-label={stepLabel}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={percent}
@@ -199,21 +260,68 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
             <p className="h-5 text-sm text-muted">{percent === undefined ? "" : `${percent}%`}</p>
             <button
               type="button"
-              autoFocus
+              data-focus
               className="btn-tool border border-line px-6"
               onClick={() => controller.current?.abort()}
             >
               Cancel
             </button>
           </div>
+        ) : confirming ? (
+          <div className="space-y-4">
+            <h3 className="flex items-center gap-2 font-semibold">
+              <TriangleAlert size={20} className="text-amber-600" aria-hidden /> This is a large job
+            </h3>
+            <p className="text-sm text-muted">
+              {word ? "Converting" : "Exporting"} {plural(chosen.length, "page")} (
+              {formatSize(sourceSize)}) may take a while, and your browser could run out of memory.
+              Exporting fewer pages at a time is safer.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                data-focus
+                className="btn-tool border border-line px-4"
+                onClick={() => setConfirming(false)}
+              >
+                Go back
+              </button>
+              <button
+                type="button"
+                className="btn-primary h-9 px-4 text-sm"
+                onClick={() => void run()}
+              >
+                Continue anyway
+              </button>
+            </div>
+          </div>
         ) : (
           <form
             className="space-y-5"
             onSubmit={(e) => {
               e.preventDefault();
-              void run();
+              if (isLargeJob(sourceSize, chosen.length, word)) setConfirming(true);
+              else void run();
             }}
           >
+            <fieldset className="text-sm">
+              <legend className="mb-1.5 font-medium">Format</legend>
+              <div className="grid grid-cols-2 gap-2">
+                <Choice
+                  name="format"
+                  label="PDF"
+                  checked={!word}
+                  onChange={() => setFormat("pdf")}
+                />
+                <Choice
+                  name="format"
+                  label="Word (.docx)"
+                  checked={word}
+                  onChange={() => setFormat("docx")}
+                />
+              </div>
+            </fieldset>
+
             <label className="block text-sm font-medium">
               File name
               <span className="mt-1.5 flex items-center rounded-lg border border-line focus-within:border-ink">
@@ -224,7 +332,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                   spellCheck={false}
                   className="min-w-0 flex-1 bg-transparent px-3 py-2.5 font-normal outline-none"
                 />
-                <span className="pr-3 text-muted">.pdf</span>
+                <span className="pr-3 text-muted">.{format}</span>
               </span>
             </label>
 
@@ -245,21 +353,44 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
               />
             </fieldset>
 
-            <fieldset className="text-sm">
-              <legend className="mb-1.5 font-medium">Compression</legend>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {LEVELS.map((l) => (
-                  <Choice
-                    key={l.value}
-                    name="compression"
-                    label={l.label}
-                    hint={l.hint}
-                    checked={level === l.value}
-                    onChange={() => setLevel(l.value)}
-                  />
-                ))}
+            {word ? (
+              <div className="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                <TriangleAlert size={18} className="mt-0.5 shrink-0 text-amber-700" />
+                <p>
+                  Conversion to Word is approximate, so the layout may look different. Text in
+                  scanned pages stays an image and can't be edited.
+                </p>
               </div>
-            </fieldset>
+            ) : (
+              <fieldset className="text-sm">
+                <legend className="mb-1.5 font-medium">Compression</legend>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {LEVELS.map((l) => (
+                    <Choice
+                      key={l.value}
+                      name="compression"
+                      label={l.label}
+                      hint={l.hint}
+                      checked={level === l.value}
+                      onChange={() => setLevel(l.value)}
+                    />
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
+            <div aria-live="polite" className="empty:-mb-5">
+              {losses.length > 0 && (
+                <div className="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                  <TriangleAlert size={18} className="mt-0.5 shrink-0 text-amber-700" aria-hidden />
+                  <div className="space-y-1">
+                    {losses.map((loss) => (
+                      <p key={loss}>{loss}</p>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
 
             {error && (
               <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
@@ -267,7 +398,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
               </p>
             )}
 
-            <button type="submit" className="btn-primary w-full py-3">
+            <button type="submit" data-focus className="btn-primary w-full py-3">
               <Download size={18} /> Download {plural(chosen.length, "page")}
             </button>
           </form>

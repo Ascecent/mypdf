@@ -1,4 +1,4 @@
-export type FileKind = "pdf" | "docx" | "doc";
+export type FileKind = "pdf" | "docx" | "doc" | "encrypted-office";
 
 const PDF = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
 const ZIP = [0x50, 0x4b, 0x03, 0x04];
@@ -45,8 +45,14 @@ export function detectFileKind(bytes: Uint8Array): FileKind | null {
   if (matches(bytes, ZIP)) return zipHasEntry(bytes, "word/document.xml") ? "docx" : null;
   if (matches(bytes, OLE)) {
     // OLE containers also hold Excel and PowerPoint files; only Word has this stream.
-    const stream = Array.from("WordDocument").flatMap((c) => [c.charCodeAt(0), 0]);
-    return indexOf(bytes, stream) === -1 ? null : "doc";
+    const has = (stream: string) =>
+      indexOf(
+        bytes,
+        Array.from(stream).flatMap((c) => [c.charCodeAt(0), 0]),
+      ) !== -1;
+    if (has("WordDocument")) return "doc";
+    // Office wraps password-protected .docx files in an OLE container.
+    return has("EncryptedPackage") ? "encrypted-office" : null;
   }
   // The PDF header may be preceded by a little junk.
   return indexOf(bytes, PDF, 1024) === -1 ? null : "pdf";

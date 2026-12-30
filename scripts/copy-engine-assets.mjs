@@ -1,10 +1,20 @@
 // Stages the static files each engine fetches at runtime under public/engines/.
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..");
 const target = join(root, "public", "engines");
+const muteConsole =
+  'for (const m of ["log", "info", "warn", "error", "debug", "trace"]) console[m] = () => {};\n';
 
 const engines = {
   pdfjs: {
@@ -49,7 +59,23 @@ const engines = {
         glue = glue.slice(0, start) + closures.slice(from, to) + glue.slice(end);
       }
       if (glue.includes("newFunc(Function")) throw new Error("soffice.js still generates code");
-      writeFileSync(file, glue);
+      // Pthreads run this same script in their own workers.
+      writeFileSync(file, muteConsole + glue);
+
+      const workerFile = join(dest, "browser.worker.global.js");
+      const worker = readFileSync(workerFile, "utf8");
+      // The built-in two-minute limit would cut off slow downloads.
+      const timeout = /setTimeout\(\(\)=>\w+\(new Error\("WASM initialization timeout"\)\),12e4\);/;
+      if (!timeout.test(worker)) throw new Error("Cannot patch browser.worker.global.js");
+      const sizes = Object.fromEntries(
+        ["soffice.wasm", "soffice.data"].map((name) => [name, statSync(join(dest, name)).size]),
+      );
+      const prelude = readFileSync(join(import.meta.dirname, "libreoffice-prelude.js"), "utf8");
+      writeFileSync(
+        workerFile,
+        prelude.replace("= __SIZES__", `= ${JSON.stringify(sizes)}`) +
+          worker.replace(timeout, "").replace(/\/\/# sourceMappingURL=.*/g, ""),
+      );
     },
   },
   pymupdf: { pkg: "@bentopdf/pymupdf-wasm", files: { ".": "assets" } },
@@ -58,6 +84,7 @@ const engines = {
 const scriptHash = createHash("sha256")
   .update(readFileSync(import.meta.filename))
   .update(readFileSync(join(import.meta.dirname, "embind-closures.js")))
+  .update(readFileSync(join(import.meta.dirname, "libreoffice-prelude.js")))
   .digest("hex");
 
 for (const [name, { pkg, files, patch }] of Object.entries(engines)) {

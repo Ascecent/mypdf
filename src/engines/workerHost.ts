@@ -1,5 +1,5 @@
 import { transfer, wrap, type Remote } from "comlink";
-import type { WorkerResult } from "../workers/shared.ts";
+import { isOutOfMemory, type WorkerResult } from "../workers/shared.ts";
 import { EngineError, type JobOptions, type JobProgress } from "./types.ts";
 
 /** Hands a copy to the worker so the workspace keeps its own buffer. */
@@ -35,7 +35,7 @@ export function workerHost<A>(create: () => Worker) {
     };
     worker.addEventListener("error", (event) => {
       event.preventDefault();
-      current.stop(new EngineError("failed"));
+      current.stop(new EngineError(isOutOfMemory(event.message) ? "memory" : "failed"));
     });
     worker.addEventListener("message", (event: MessageEvent<{ progress?: JobProgress }>) => {
       if (event.data.progress) current.onProgress?.(event.data.progress);
@@ -56,7 +56,10 @@ export function workerHost<A>(create: () => Worker) {
     try {
       const result = await Promise.race([run(current.api), current.crashed]);
       if (!result.ok) {
-        if (result.code === "memory") current.stop(new EngineError("memory"));
+        // Start over with a fresh worker next time.
+        if (result.code === "memory" || result.code === "load") {
+          current.stop(new EngineError(result.code));
+        }
         throw new EngineError(result.code);
       }
       return result.value;

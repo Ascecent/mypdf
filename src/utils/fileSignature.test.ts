@@ -41,6 +41,7 @@ describe("detectFileKind", () => {
   it("recognizes Word documents", () => {
     expect(detectFileKind(zip("word/document.xml"))).toBe("docx");
     expect(detectFileKind(ole("WordDocument"))).toBe("doc");
+    expect(detectFileKind(ole("EncryptedPackage"))).toBe("encrypted-office");
   });
 
   it("rejects other files", () => {

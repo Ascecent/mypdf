@@ -24,6 +24,17 @@ export function UnlockPrompt({ request }: { request: UnlockRequest }) {
     if (!busy) input.current?.focus();
   }, [busy]);
 
+  // Hand focus back to the workspace when the prompt goes away.
+  useEffect(
+    () => () => {
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
+        document.querySelector<HTMLElement>('[role="option"][tabindex="0"], [data-home]')?.focus();
+      });
+    },
+    [],
+  );
+
   async function submit() {
     setBusy(true);
     setError("");
@@ -43,6 +54,7 @@ export function UnlockPrompt({ request }: { request: UnlockRequest }) {
   return (
     <section
       aria-labelledby="unlock-title"
+      aria-describedby="unlock-help"
       className="flex shrink-0 justify-center border-b border-amber-200 bg-amber-50 p-4"
     >
       <form
@@ -60,7 +72,7 @@ export function UnlockPrompt({ request }: { request: UnlockRequest }) {
                 ? `${request.name} is password protected`
                 : `${request.name} has restrictions`}
             </h2>
-            <p className="text-muted">
+            <p id="unlock-help" className="text-muted">
               {needsPassword
                 ? "Enter the password to open it. The PDF you export won't have a password."
                 : "Its owner limited actions such as editing, copying or printing. To work with it here, those restrictions will be removed."}

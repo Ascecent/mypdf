@@ -10,6 +10,8 @@ export const callQpdf = workerHost<QpdfApi>(
 export const pdfCoreEngine: PdfCoreEngine = {
   inspect: (bytes, signal) => callQpdf((api) => api.inspect(copy(bytes)), { signal }),
 
+  features: (bytes) => callQpdf((api) => api.features(copy(bytes))),
+
   unlock: (bytes, password, signal) =>
     callQpdf((api) => api.unlock(copy(bytes), password), { signal }),
 

@@ -1,5 +1,5 @@
 import { createPdfToolkit, PdfPasswordError, type PdfToolkit } from "pdfstudio";
-import type { PdfInspection } from "../engines/types.ts";
+import type { PdfFeatures, PdfInspection } from "../engines/types.ts";
 
 export type AssemblePage = { source: number; pageIndex: number; rotation: number };
 
@@ -36,7 +36,8 @@ export async function unlock(pdf: PdfToolkit, bytes: Uint8Array, password: strin
 }
 
 export function assemble(pdf: PdfToolkit, sources: Uint8Array[], pages: AssemblePage[]) {
-  const args = ["--empty", "--pages"];
+  // Building on a single source keeps its bookmarks and attachments.
+  const args = [sources.length === 1 ? "$in0" : "--empty", "--pages"];
   for (let i = 0; i < pages.length;) {
     const source = pages[i].source;
     const run: number[] = [];
@@ -50,4 +51,24 @@ export function assemble(pdf: PdfToolkit, sources: Uint8Array[], pages: Assemble
   }
   args.push("$out");
   return pdf.raw(sources, args);
+}
+
+export async function features(pdf: PdfToolkit, bytes: Uint8Array): Promise<PdfFeatures> {
+  const json = await pdf.raw(
+    [bytes],
+    [
+      "--json=2",
+      "--json-key=outlines",
+      "--json-key=acroform",
+      "--json-key=attachments",
+      "$in0",
+      "$out",
+    ],
+  );
+  const info = JSON.parse(new TextDecoder().decode(json));
+  return {
+    bookmarks: info.outlines.length > 0,
+    attachments: Object.keys(info.attachments).length > 0,
+    forms: info.acroform.fields.length > 0,
+  };
 }

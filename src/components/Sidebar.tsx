@@ -5,9 +5,11 @@ import { formatSize, plural } from "../utils/format.ts";
 export function Sidebar({
   colors,
   onExport,
+  onAbout,
 }: {
   colors: Record<string, string>;
   onExport: () => void;
+  onAbout: () => void;
 }) {
   const s = useWorkspace();
   const counts = new Map<string, number>();
@@ -107,6 +109,14 @@ export function Sidebar({
             ))}
           </dl>
         </details>
+
+        <button
+          type="button"
+          className="text-xs text-muted underline hover:text-ink"
+          onClick={onAbout}
+        >
+          License and source code
+        </button>
       </div>
       <div className="border-t border-line p-3 md:border-0 md:p-5">
         <button
@@ -114,7 +124,7 @@ export function Sidebar({
           className="btn-primary w-full py-3 text-lg md:py-5 md:text-2xl"
           onClick={onExport}
         >
-          Export PDF <ArrowRight />
+          Export <ArrowRight />
         </button>
       </div>
     </aside>

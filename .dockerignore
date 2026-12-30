@@ -1,0 +1,15 @@
+.git
+.gitignore
+.cursor
+.claude
+.idea
+.vscode
+.vite-hooks
+node_modules
+dist
+public/engines
+test-results
+playwright-report
+*.log
+.env
+.env.*
