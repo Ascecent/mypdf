@@ -1,6 +1,4 @@
-import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { cpSync, readdirSync, statSync } from "node:fs";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
@@ -41,50 +39,17 @@ const pymupdfSizes = Object.fromEntries(
     .map((name) => [name, statSync(pymupdfDir + name).size]),
 );
 
-// Everything needed to rebuild the app, offered for download alongside it.
-const sourceFiles = [
-  "src",
-  "scripts",
-  "public/favicon.svg",
-  "index.html",
-  "package.json",
-  "package-lock.json",
-  "tsconfig.json",
-  "vite.config.ts",
-  "playwright.config.ts",
-  "e2e",
-  "Dockerfile",
-  "Caddyfile",
-  ".dockerignore",
-  "README.md",
-  "LICENSE",
-  "THIRD_PARTY_NOTICES.md",
-];
-
-function bundleSource(outDir: string) {
-  cpSync("LICENSE", `${outDir}/LICENSE.txt`);
-  cpSync("THIRD_PARTY_NOTICES.md", `${outDir}/THIRD_PARTY_NOTICES.txt`);
-  const stage = "node_modules/.cache/mypdf-source";
-  rmSync(stage, { recursive: true, force: true });
-  mkdirSync(`${stage}/mypdf/third-party`, { recursive: true });
-  for (const file of sourceFiles) cpSync(file, `${stage}/mypdf/${file}`, { recursive: true });
-  for (const pkg of ["gs-wasm", "pymupdf-wasm"]) {
-    cpSync(`node_modules/@bentopdf/${pkg}/build_scripts`, `${stage}/mypdf/third-party/${pkg}`, {
-      recursive: true,
-    });
-  }
-  execFileSync("tar", ["-czf", resolve(outDir, "mypdf-source.tar.gz"), "-C", stage, "mypdf"]);
-  rmSync(stage, { recursive: true, force: true });
-}
-
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
     {
-      name: "bundle-source",
+      name: "copy-licenses",
       apply: "build",
-      writeBundle: ({ dir }) => bundleSource(dir ?? "dist"),
+      writeBundle({ dir = "dist" }) {
+        cpSync("LICENSE", `${dir}/LICENSE.txt`);
+        cpSync("THIRD_PARTY_NOTICES.md", `${dir}/THIRD_PARTY_NOTICES.txt`);
+      },
     },
     {
       // The preview server leaves the security headers off 304 responses, which

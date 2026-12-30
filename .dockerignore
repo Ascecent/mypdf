@@ -13,3 +13,7 @@ playwright-report
 *.log
 .env
 .env.*
+e2e
+Dockerfile
+.dockerignore
+README.md

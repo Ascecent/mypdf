@@ -634,9 +634,9 @@ test("works with the keyboard alone and manages focus", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Select files" })).toBeFocused();
 });
 
-test("offers the license and source code", async ({ page, request }) => {
-  await page.getByRole("button", { name: "License and source code" }).click();
-  const dialog = page.getByRole("dialog", { name: "License and source code" });
+test("offers the licenses", async ({ page, request }) => {
+  await page.getByRole("button", { name: "Licenses" }).click();
+  const dialog = page.getByRole("dialog", { name: "Licenses" });
   const href = (name: string) => dialog.getByRole("link", { name }).getAttribute("href");
   expect(await (await request.get((await href("Read the license"))!)).text()).toContain(
     "GNU AFFERO GENERAL PUBLIC LICENSE",
@@ -644,9 +644,4 @@ test("offers the license and source code", async ({ page, request }) => {
   expect(await (await request.get((await href("Third-party notices"))!)).text()).toContain(
     "Ghostscript",
   );
-  const downloading = page.waitForEvent("download");
-  await dialog.getByRole("link", { name: "Download the source code" }).click();
-  const archive = await downloading;
-  expect(archive.suggestedFilename()).toBe("mypdf-source.tar.gz");
-  expect(readFileSync(await archive.path()).length).toBeGreaterThan(100_000);
 });

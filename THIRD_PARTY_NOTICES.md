@@ -16,7 +16,7 @@ MyPDF is licensed under AGPL-3.0-only (see `LICENSE`). It includes the third-par
 | Pyodide | 0.28.0a3 | MPL-2.0 | https://github.com/pyodide/pyodide |
 | CPython (bundled with Pyodide) | 3.13 | PSF-2.0 | https://www.python.org/ |
 
-The build scripts for the Ghostscript and PyMuPDF WebAssembly packages are included in the source archive under `third-party/`.
+The build scripts for the Ghostscript and PyMuPDF WebAssembly packages are included in those packages and in their repositories.
 
 MyPDF modifies two LibreOffice files when it packages them: `soffice.js` (generated functions are replaced with closures and console output is silenced) and `browser.worker.global.js` (a startup timeout is removed and code for download progress is added). These changes are in `scripts/copy-engine-assets.mjs`, `scripts/embind-closures.js` and `scripts/libreoffice-prelude.js`, and are available under MPL-2.0.
 

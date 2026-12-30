@@ -353,43 +353,49 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
               />
             </fieldset>
 
-            {word ? (
-              <div className="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-                <TriangleAlert size={18} className="mt-0.5 shrink-0 text-amber-700" />
-                <p>
-                  Conversion to Word is approximate, so the layout may look different. Text in
-                  scanned pages stays an image and can't be edited.
-                </p>
-              </div>
-            ) : (
-              <fieldset className="text-sm">
-                <legend className="mb-1.5 font-medium">Compression</legend>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {LEVELS.map((l) => (
-                    <Choice
-                      key={l.value}
-                      name="compression"
-                      label={l.label}
-                      hint={l.hint}
-                      checked={level === l.value}
-                      onChange={() => setLevel(l.value)}
-                    />
-                  ))}
-                </div>
-              </fieldset>
-            )}
-
-            <div aria-live="polite" className="empty:-mb-5">
-              {losses.length > 0 && (
+            <div>
+              {word ? (
                 <div className="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-                  <TriangleAlert size={18} className="mt-0.5 shrink-0 text-amber-700" aria-hidden />
-                  <div className="space-y-1">
-                    {losses.map((loss) => (
-                      <p key={loss}>{loss}</p>
+                  <TriangleAlert size={18} className="mt-0.5 shrink-0 text-amber-700" />
+                  <p>
+                    Conversion to Word is approximate, so the layout may look different. Text in
+                    scanned pages stays an image and can't be edited.
+                  </p>
+                </div>
+              ) : (
+                <fieldset className="text-sm">
+                  <legend className="mb-1.5 font-medium">Compression</legend>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {LEVELS.map((l) => (
+                      <Choice
+                        key={l.value}
+                        name="compression"
+                        label={l.label}
+                        hint={l.hint}
+                        checked={level === l.value}
+                        onChange={() => setLevel(l.value)}
+                      />
                     ))}
                   </div>
-                </div>
+                </fieldset>
               )}
+
+              <div aria-live="polite">
+                {losses.length > 0 && (
+                  <div className="mt-5 flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                    <TriangleAlert
+                      size={18}
+                      className="mt-0.5 shrink-0 text-amber-700"
+                      aria-hidden
+                    />
+                    <div className="space-y-1">
+                      {losses.map((loss) => (
+                        <p key={loss}>{loss}</p>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             {error && (

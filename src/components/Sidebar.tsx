@@ -115,7 +115,7 @@ export function Sidebar({
           className="text-xs text-muted underline hover:text-ink"
           onClick={onAbout}
         >
-          License and source code
+          Licenses
         </button>
       </div>
       <div className="border-t border-line p-3 md:border-0 md:p-5">

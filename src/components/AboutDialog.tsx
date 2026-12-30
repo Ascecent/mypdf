@@ -6,13 +6,13 @@ const link = "font-medium text-blue-700 underline";
 export function AboutDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal
-      label="License and source code"
+      label="Licenses"
       onClose={onClose}
       className="w-[min(30rem,calc(100vw-2rem))] rounded-xl bg-white shadow-2xl"
     >
       <div className="space-y-4 p-6 text-sm">
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-semibold">License and source code</h2>
+          <h2 className="text-xl font-semibold">Licenses</h2>
           <button type="button" className="btn-tool -mr-2" aria-label="Close" onClick={onClose}>
             <X size={20} />
           </button>
@@ -26,11 +26,6 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           open source software.
         </p>
         <ul className="space-y-2">
-          <li>
-            <a className={link} href="/mypdf-source.tar.gz" download>
-              Download the source code
-            </a>
-          </li>
           <li>
             <a className={link} href="/LICENSE.txt" target="_blank" rel="noreferrer">
               Read the license

@@ -437,7 +437,7 @@ export function App() {
                 className="absolute bottom-6 text-sm text-muted underline hover:text-ink"
                 onClick={() => setAbout(true)}
               >
-                License and source code
+                Licenses
               </button>
             </div>
           )}
