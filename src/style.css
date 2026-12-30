@@ -1,0 +1,38 @@
+@import "tailwindcss" source(".");
+
+@theme {
+  --color-brand: #e5322d;
+  --color-brand-dark: #c92520;
+  --color-ink: #33333b;
+  --color-muted: #6b6b76;
+  --color-canvas: #f4f5fa;
+  --color-line: #e3e4ea;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+body {
+  color: var(--color-ink);
+  background: var(--color-canvas);
+}
+
+:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+dialog::backdrop {
+  background: rgb(30 30 40 / 0.7);
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand font-semibold text-white shadow-sm transition-colors hover:bg-brand-dark disabled:opacity-50;
+  }
+  .btn-tool {
+    @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors hover:bg-canvas disabled:opacity-35 disabled:hover:bg-transparent;
+  }
+}
